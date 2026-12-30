@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulsePrep — MCQ Decks & PDF Extractor</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1320;
+      --panel: #132035;
+      --panel-2: #192944;
+      --text: #eef4fb;
+      --muted: #9cb0c9;
+      --accent: #14b8a6;
+      --accent-2: #0d9488;
+      --ok: #22c55e;
+      --bad: #ef4444;
+      --warn: #f59e0b;
+      --border: #263b5c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(11, 19, 32, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .brand { font-weight: 700; font-size: 1.1rem; color: var(--accent); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button.primary { background: var(--accent); color: #05201d; border-color: var(--accent); font-weight: 600; }
+    button.active { outline: 2px solid var(--accent); }
+    main { max-width: 960px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, textarea, select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.95rem;
+    }
+    textarea { min-height: 150px; font-family: inherit; }
+    .opt {
+      display: block; width: 100%; text-align: left;
+      margin: 8px 0; padding: 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--panel-2);
+    }
+    .opt.correct { border-color: var(--ok); background: rgba(34, 197, 94, 0.15); }
+    .opt.wrong { border-color: var(--bad); background: rgba(239, 68, 68, 0.15); }
+    .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; }
+    .p-btn { padding: 6px; font-size: 0.82rem; }
+    .p-btn.ans { background: rgba(20, 184, 166, 0.25); border-color: var(--accent); }
+    .p-btn.rev { border-color: var(--warn); }
+    .hidden { display: none; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; background: var(--panel-2); border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">PulsePrep</div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="decks">Decks</button>
+      <button class="tab-btn" data-tab="pdf">PDF → Deck</button>
+      <button class="tab-btn" data-tab="practice">Practice</button>
+      <button class="tab-btn" data-tab="review">Bookmarks & Mistakes</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- DECKS TAB -->
+    <section id="tab-decks">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h2 style="margin:0;">Your 50-MCQ Decks</h2>
+            <div class="muted" id="stats-line">0 decks • 0 attempted</div>
+          </div>
+          <div class="row">
+            <select id="mode-select" style="width:auto;">
+              <option value="tutor">Tutor Mode (Instant key)</option>
+              <option value="exam">Exam Mode (Grade at end)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div id="decks-list" class="grid"></div>
+    </section>
+
+    <!-- PDF EXTRACTOR TAB -->
+    <section id="tab-pdf" class="hidden">
+      <div class="card">
+        <h2 style="margin-top:0;">Upload PDF & Split into 50-MCQ Decks</h2>
+        <p class="muted">Works best on text-based PDFs. Scanned image PDFs may need manual paste or editing in the preview below.</p>
+        <div class="grid" style="margin-bottom:10px;">
+          <input id="deck-title-input" placeholder="Deck prefix (e.g., Pathology PYQs)" />
+          <input id="subject-input" placeholder="Subject (e.g., Pathology)" />
+        </div>
+        <input type="file" id="pdf-file" accept="application/pdf" style="margin-bottom:10px;" />
+        <textarea id="raw-text" placeholder="Or paste MCQ text here (1. Question ... A) ... B) ... C) ... D) ... Answer: B)"></textarea>
+        <div class="row" style="margin-top:10px;">
+          <button class="primary" id="parse-btn">Extract & Preview MCQs</button>
+          <button id="load-sample-btn">Load Sample MCQs</button>
+        </div>
+        <div id="pdf-status" class="muted" style="margin-top:8px;"></div>
+      </div>
+
+      <div id="preview-card" class="card hidden">
+        <div class="row" style="justify-content:space-between;">
+          <h3 style="margin:0;">Preview (<span id="preview-count">0</span> MCQs)</h3>
+          <button class="primary" id="save-decks-btn">Save as 50-MCQ Decks</button>
+        </div>
+        <div id="preview-list" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- PRACTICE TAB -->
+    <section id="tab-practice" class="hidden">
+      <div class="card" id="practice-empty">
+        <p class="muted">Select a deck from the <strong>Decks</strong> tab to start practicing.</p>
+      </div>
+      <div id="practice-box" class="hidden">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <div>
+              <span class="pill" id="p-mode-pill">Tutor</span>
+              <strong id="p-deck-title">Deck</strong>
+            </div>
+            <div class="muted" id="p-progress">Q 1 / 50</div>
+          </div>
+          <h3 id="p-question" style="margin:14px 0 8px;"></h3>
+          <div id="p-options"></div>
+          <div id="p-feedback" class="card hidden" style="margin-top:12px; background:var(--panel-2);"></div>
+          <div class="row" style="margin-top:12px;">
+            <button id="prev-q">Previous</button>
+            <button id="next-q">Next</button>
+            <button id="flag-q">Mark Review</button>
+            <button id="bookmark-q">Bookmark</button>
+            <button class="primary hidden" id="submit-exam-btn">Submit Exam</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="muted" style="margin-bottom:8px;">Question Palette</div>
+          <div id="p-palette" class="palette"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REVIEW TAB -->
+    <section id="tab-review" class="hidden">
+      <div class="card">
+        <h2 style="margin-top:0;">Bookmarked & Incorrect Questions</h2>
+        <div id="review-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "pulseprep_v1";
+    const DECK_SIZE = 50;
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    const defaultDecks = [
+      {
+        id: "starter-1",
+        title: "General Starter Deck (Part 1)",
+        subject: "Mixed",
+        questions: [
+          {
+            id: "q-s1",
+            stem: "A 28-year-old man presents with fatigue and pallor. Peripheral smear shows hypersegmented neutrophils and macro-ovalocytes. Which deficiency is most likely?",
+            options: { A: "Iron", B: "Vitamin B12", C: "Copper", D: "Zinc" },
+            answer: "B",
+            explanation: "Megaloblastic anemia with hypersegmented neutrophils points to Vitamin B12 or folate deficiency."
+          },
+          {
+            id: "q-s2",
+            stem: "Which antibiotic inhibits bacterial cell wall synthesis by binding penicillin-binding proteins?",
+            options: { A: "Gentamicin", B: "Azithromycin", C: "Ceftriaxone", D: "Ciprofloxacin" },
+            answer: "C",
+            explanation: "Ceftriaxone is a third-generation cephalosporin (beta-lactam) targeting PBPs."
+          }
+        ]
+      }
+    ];
+
+    let state = loadState();
+    let parsedDraft = [];
+    let activeSession = null; // { deckId, mode, index, answers, flagged, submitted }
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (saved && Array.isArray(saved.decks)) return saved;
+      } catch (_) {}
+      return { decks: defaultDecks, bookmarks: {}, mistakes: {}, session: null };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        ["decks", "pdf", "practice", "review"].forEach((t) => {
+          document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+        });
+        if (tab === "decks") renderDecks();
+        if (tab === "review") renderReview();
+        if (tab === "practice" && state.session && !activeSession) {
+          activeSession = state.session;
+          renderPractice();
+        }
+      });
+    });
+
+    function renderDecks() {
+      const wrap = document.getElementById("decks-list");
+      const totalQ = state.decks.reduce((acc, d) => acc + d.questions.length, 0);
+      const mistCount = Object.keys(state.mistakes || {}).length;
+      document.getElementById("stats-line").textContent =
+        `${state.decks.length} decks • ${totalQ} MCQs • ${mistCount} mistakes logged`;
+
+      wrap.innerHTML = "";
+      state.decks.forEach((deck) => {
+        const div = document.createElement("div");
+        div.className = "card";
+        const hasSaved = state.session && state.session.deckId === deck.id && !state.session.submitted;
+        div.innerHTML = `
+          <span class="pill">${escapeHtml(deck.subject || "General")}</span>
+          <h3 style="margin:8px 0 4px;">${escapeHtml(deck.title)}</h3>
+          <div class="muted">${deck.questions.length} MCQs</div>
+          <div class="row" style="margin-top:12px;">
+            <button class="primary start-btn" data-id="${deck.id}">${hasSaved ? "Resume" : "Start"}</button>
+            <button class="del-btn" data-id="${deck.id}">Delete</button>
+          </div>
+        `;
+        wrap.appendChild(div);
+      });
+
+      wrap.querySelectorAll(".start-btn").forEach((b) => {
+        b.addEventListener("click", () => startDeck(b.dataset.id));
+      });
+      wrap.querySelectorAll(".del-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.decks = state.decks.filter((d) => d.id !== b.dataset.id);
+          saveState();
+          renderDecks();
+        });
+      });
+    }
+
+    // PDF extraction
+    document.getElementById("pdf-file").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !window.pdfjsLib) return;
+      document.getElementById("pdf-status").textContent = "Reading PDF pages...";
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      let text = "";
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        text += content.items.map((i) => i.str).join(" ") + "\n";
+      }
+      document.getElementById("raw-text").value = text;
+      if (!document.getElementById("deck-title-input").value) {
+        document.getElementById("deck-title-input").value = file.name.replace(/\.pdf$/i, "");
+      }
+      document.getElementById("pdf-status").textContent = `Extracted text from ${pdf.numPages} pages. Click "Extract & Preview MCQs".`;
+    });
+
+    document.getElementById("load-sample-btn").addEventListener("click", () => {
+      document.getElementById("deck-title-input").value = "Cardiology Sample";
+      document.getElementById("subject-input").value = "Medicine";
+      document.getElementById("raw-text").value = `1. Which heart sound is associated with mitral stenosis?
+A) S1 split
+B) Loud S1 with opening snap
+C) Fixed split S2
+D) Pulsus paradoxus
+Answer: B
+
+2. First-line drug for acute gout flare?
+A) Allopurinol
+B) Febuxostat
+C) Colchicine or NSAID
+D) Probenecid
+Answer: C`;
+    });
+
+    document.getElementById("parse-btn").addEventListener("click", () => {
+      const raw = document.getElementById("raw-text").value.trim();
+      parsedDraft = parseMcqs(raw);
+      document.getElementById("preview-count").textContent = parsedDraft.length;
+      const list = document.getElementById("preview-list");
+      list.innerHTML = "";
+      parsedDraft.slice(0, 25).forEach((q, idx) => {
+        const item = document.createElement("div");
+        item.className = "card";
+        item.style.background = "var(--panel-2)";
+        item.innerHTML = `
+          <strong>Q${idx + 1}.</strong> ${escapeHtml(q.stem)}
+          <div class="muted" style="margin-top:6px;">
+            A) ${escapeHtml(q.options.A)} | B) ${escapeHtml(q.options.B)} | C) ${escapeHtml(q.options.C)} | D) ${escapeHtml(q.options.D)}
+          </div>
+          <div class="pill" style="margin-top:6px;">Ans: ${q.answer || "?"}</div>
+        `;
+        list.appendChild(item);
+      });
+      document.getElementById("preview-card").classList.toggle("hidden", parsedDraft.length === 0);
+      document.getElementById("pdf-status").textContent = parsedDraft.length
+        ? `Parsed ${parsedDraft.length} MCQs (showing first 25 in preview).`
+        : "No MCQs matched. Check numbering (1., A), B), C), D)).";
+    });
+
+    function parseMcqs(text) {
+      const clean = text.replace(/\r/g, "\n");
+      const blocks = clean.split(/\n(?=\s*\d+[\.)]\s+)/).filter(Boolean);
+      const out = [];
+      blocks.forEach((blk, i) => {
+        const ansMatch = blk.match(/(?:answer|ans|correct)\s*[:\-]?\s*\(?([A-Da-d])\)?/i);
+        const answer = ansMatch ? ansMatch[1].toUpperCase() : "A";
+        const body = blk.replace(/(?:answer|ans|correct)\s*[:\-]?\s*\(?[A-Da-d]\)?.*$/i, "").trim();
+
+        const optA = body.match(/(?:^|\n|\s)[\(\[]?A[\)\].:]\s*([\s\S]*?)(?=(?:\n|\s)[\(\[]?B[\)\].:]|$)/i);
+        const optB = body.match(/(?:^|\n|\s)[\(\[]?B[\)\].:]\s*([\s\S]*?)(?=(?:\n|\s)[\(\[]?C[\)\].:]|$)/i);
+        const optC = body.match(/(?:^|\n|\s)[\(\[]?C[\)\].:]\s*([\s\S]*?)(?=(?:\n|\s)[\(\[]?D[\)\].:]|$)/i);
+        const optD = body.match(/(?:^|\n|\s)[\(\[]?D[\)\].:]\s*([\s\S]*?)$/i);
+
+        if (!optA || !optB) return;
+        const stem = body
+          .slice(0, optA.index)
+          .replace(/^\s*\d+[\.)]\s*/, "")
+          .trim();
+
+        out.push({
+          id: "q-" + Date.now() + "-" + i,
+          stem,
+          options: {
+            A: optA[1].trim(),
+            B: optB[1].trim(),
+            C: optC ? optC[1].trim() : "",
+            D: optD ? optD[1].trim() : ""
+          },
+          answer,
+          explanation: ""
+        });
+      });
+      return out;
+    }
+
+    document.getElementById("save-decks-btn").addEventListener("click", () => {
+      if (!parsedDraft.length) return;
+      const prefix = (document.getElementById("deck-title-input").value || "Uploaded PDF").trim();
+      const subject = (document.getElementById("subject-input").value || "General").trim();
+      const chunks = [];
+      for (let i = 0; i < parsedDraft.length; i += DECK_SIZE) {
+        chunks.push(parsedDraft.slice(i, i + DECK_SIZE));
+      }
+      chunks.forEach((qs, idx) => {
+        state.decks.unshift({
+          id: "deck-" + Date.now() + "-" + idx,
+          title: `${prefix} (Part ${idx + 1})`,
+          subject,
+          questions: qs
+        });
+      });
+      saveState();
+      parsedDraft = [];
+      document.getElementById("preview-card").classList.add("hidden");
+      alert(`Created ${chunks.length} deck(s) of up to ${DECK_SIZE} MCQs.`);
+      document.querySelector('.tab-btn[data-tab="decks"]').click();
+    });
+
+    // Practice
+    function startDeck(deckId) {
+      const mode = document.getElementById("mode-select").value;
+      if (state.session && state.session.deckId === deckId && !state.session.submitted) {
+        activeSession = state.session;
+      } else {
+        activeSession = { deckId, mode, index: 0, answers: {}, flagged: {}, submitted: false };
+        state.session = activeSession;
+        saveState();
+      }
+      document.querySelector('.tab-btn[data-tab="practice"]').click();
+      renderPractice();
+    }
+
+    function renderPractice() {
+      const deck = state.decks.find((d) => d.id === activeSession?.deckId);
+      if (!deck) {
+        document.getElementById("practice-empty").classList.remove("hidden");
+        document.getElementById("practice-box").classList.add("hidden");
+        return;
+      }
+      document.getElementById("practice-empty").classList.add("hidden");
+      document.getElementById("practice-box").classList.remove("hidden");
+
+      const q = deck.questions[activeSession.index];
+      const chosen = activeSession.answers[q.id];
+      const showKey = activeSession.mode === "tutor" || activeSession.submitted;
+
+      document.getElementById("p-mode-pill").textContent = activeSession.mode.toUpperCase();
+      document.getElementById("p-deck-title").textContent = deck.title;
+      document.getElementById("p-progress").textContent = `Q ${activeSession.index + 1} / ${deck.questions.length}`;
+      document.getElementById("p-question").textContent = q.stem;
+
+      const optsWrap = document.getElementById("p-options");
+      optsWrap.innerHTML = "";
+      ["A", "B", "C", "D"].forEach((k) => {
+        const btn = document.createElement("button");
+        btn.className = "opt";
+        if (chosen === k) btn.classList.add("active");
+        if (showKey && chosen) {
+          if (k === q.answer) btn.classList.add("correct");
+          else if (k === chosen && chosen !== q.answer) btn.classList.add("wrong");
+        }
+        btn.textContent = `${k}) ${q.options[k] || ""}`;
+        btn.addEventListener("click", () => {
+          if (activeSession.submitted) return;
+          activeSession.answers[q.id] = k;
+          if (activeSession.mode === "tutor" && k !== q.answer) {
+            state.mistakes[q.id] = { deckTitle: deck.title, q };
+          }
+          state.session = activeSession;
+          saveState();
+          renderPractice();
+        });
+        optsWrap.appendChild(btn);
+      });
+
+      const fb = document.getElementById("p-feedback");
+      if (showKey && chosen) {
+        fb.classList.remove("hidden");
+        fb.innerHTML = `<strong>Correct: ${q.answer}</strong>${q.explanation ? `<div class="muted" style="margin-top:4px;">${escapeHtml(q.explanation)}</div>` : ""}`;
+      } else {
+        fb.classList.add("hidden");
+      }
+
+      document.getElementById("submit-exam-btn").classList.toggle("hidden", activeSession.mode !== "exam" || activeSession.submitted);
+
+      const pal = document.getElementById("p-palette");
+      pal.innerHTML = "";
+      deck.questions.forEach((item, idx) => {
+        const b = document.createElement("button");
+        b.className = "p-btn";
+        if (activeSession.answers[item.id]) b.classList.add("ans");
+        if (activeSession.flagged[item.id]) b.classList.add("rev");
+        if (idx === activeSession.index) b.classList.add("active");
+        b.textC
